@@ -5,7 +5,8 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useData } from '../lib/store';
 import { cadenceLabel, resetPreview } from '../lib/format';
-import { ChevronIcon, ListSkeleton, ScreenHeader } from '../components/ui';
+import { swatchTick } from '../lib/swatch';
+import { CheckIcon, ChevronIcon, ListSkeleton, ScreenHeader } from '../components/ui';
 
 const CADENCES: [Cadence, string][] = [
   ['daily', 'Daily'],
@@ -131,19 +132,26 @@ export function ListSettings() {
         <div className="flex flex-col gap-2">
           <span className="text-xs font-medium text-muted">Colour</span>
           <div className="flex gap-2.5">
-            {LIST_COLORS.map((color) => (
-              <button
-                key={color.id}
-                type="button"
-                aria-label={color.label}
-                aria-pressed={value.color === color.hex}
-                onClick={() => set({ color: color.hex })}
-                className={`size-11 rounded-full border-[3px] ${
-                  value.color === color.hex ? 'border-ink' : 'border-transparent'
-                }`}
-                style={{ background: color.hex }}
-              />
-            ))}
+            {LIST_COLORS.map((color) => {
+              const selected = value.color === color.hex;
+              return (
+                <button
+                  key={color.id}
+                  type="button"
+                  aria-label={color.label}
+                  aria-pressed={selected}
+                  onClick={() => set({ color: color.hex })}
+                  className={`grid size-11 place-items-center rounded-full border-[3px] ${
+                    selected ? 'border-ink' : 'border-transparent'
+                  }`}
+                  style={{ background: color.hex, color: swatchTick(color.hex) }}
+                >
+                  {/* The tick carries the selection; the ring alone fell under
+                      3:1 on the pale swatches in dark and read as colour only. */}
+                  {selected && <CheckIcon size={20} />}
+                </button>
+              );
+            })}
           </div>
         </div>
 
