@@ -72,6 +72,13 @@ export const ChevronIcon = ({ size = 16 }: { size?: number }) => (
   </svg>
 );
 
+export const FeedbackIcon = ({ size = 22 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" {...stroke} strokeWidth={1.9} aria-hidden="true">
+    <path d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.5v-3.5H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" />
+    <path d="M8 9.5h8M8 13h5" />
+  </svg>
+);
+
 /* Lines rather than the usual six dots: the row's other control is already a
    column of three dots, and at 18px the two would be the same smudge. */
 export const GripIcon = ({ size = 18 }: { size?: number }) => (

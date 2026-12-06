@@ -14,7 +14,7 @@ const CHOICES: [ThemeChoice, string][] = [
  * index.html on launch, `watchSystemTheme` while the app is open. This only
  * records the decision, so there is no effect here to fight with either of them.
  */
-export function ThemeToggle({ className = '' }: { className?: string }) {
+export function ThemeToggle() {
   const [choice, setChoice] = useState<ThemeChoice>(() => readThemeChoice(window.localStorage));
 
   const pick = (next: ThemeChoice) => {
@@ -24,7 +24,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
   };
 
   return (
-    <div className={`flex flex-col gap-2 ${className}`}>
+    <div className="flex flex-col gap-2">
       <span id="appearance-label" className="text-xs font-medium text-muted">
         Appearance
       </span>
@@ -38,7 +38,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
             className={`tap flex-1 rounded-xl text-sm ${
               choice === value
                 ? 'border-[1.5px] border-accent bg-tint font-semibold text-accent-ink'
-                : 'border border-divider bg-surface font-medium'
+                : 'border border-control bg-surface font-medium'
             }`}
           >
             {label}

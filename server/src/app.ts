@@ -7,12 +7,15 @@ import { config, isProduction } from './config.js';
 import { errorHandler } from './errors.js';
 import { eventListenerState, subscriberCount } from './events.js';
 import { pool } from './db.js';
-import { writeLimiter } from './limits.js';
+import { feedbackLimiter, writeLimiter } from './limits.js';
 import { requestLogger } from './request-log.js';
 import { inlineScriptHashes, securityHeaders } from './security-headers.js';
-import { inviteRouter, listInviteRouter } from './routes/invites.js';
+import { feedbackRouter } from './routes/feedback.js';
+import { inviteRouter, spaceInviteRouter } from './routes/invites.js';
 import { listsRouter } from './routes/lists.js';
+import { meRouter } from './routes/me.js';
 import { membersRouter } from './routes/members.js';
+import { spacesRouter } from './routes/spaces.js';
 import { streamRouter } from './routes/stream.js';
 import { tasksRouter } from './routes/tasks.js';
 
@@ -71,15 +74,9 @@ export function createApp(): Express {
     }
   });
 
-  app.get('/api/me', requireAuth, (req, res) => {
-    const user = req.user!;
-    res.json({
-      id: user.id,
-      displayName: user.displayName,
-      email: user.email,
-      photoUrl: user.photoUrl,
-    });
-  });
+  // Your own profile: read it, rename yourself, delete yourself. Behind the
+  // same `writeLimiter` as every other authenticated write — it skips the GET.
+  app.use('/api/me', requireAuth, writeLimiter, meRouter);
 
   // The invite preview is deliberately outside requireAuth — someone opening a
   // link before signing in still needs to see what they've been invited to.
@@ -90,11 +87,15 @@ export function createApp(): Express {
   // `writeLimiter` goes after `requireAuth` on each mount so it can charge the
   // request to the person rather than to the household's shared address. It
   // skips reads, so the GETs on these routers are untouched.
-  app.use('/api/lists/:id/invites', listInviteRouter);
-  app.use('/api/lists/:id/members', requireAuth, writeLimiter, membersRouter);
+  app.use('/api/spaces/:id/invites', spaceInviteRouter);
+  app.use('/api/spaces/:id/members', requireAuth, writeLimiter, membersRouter);
+  app.use('/api/spaces', requireAuth, writeLimiter, spacesRouter);
   app.use('/api/lists', requireAuth, writeLimiter, listsRouter);
   app.use('/api/tasks', requireAuth, writeLimiter, tasksRouter);
   app.use('/api/stream', requireAuth, streamRouter);
+  // Its own, much smaller budget instead of `writeLimiter`: each one that gets
+  // through becomes a GitHub issue.
+  app.use('/api/feedback', requireAuth, feedbackLimiter, feedbackRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'No such endpoint' });
