@@ -75,28 +75,37 @@ export function signOut(): void {
 /* ---------- what the network says ---------- */
 
 export interface FakeServer {
-  /** Answers `GET /api<path>` straight away. */
+  /** Answers `/api<path>` straight away, whatever the method. */
   answer(path: string, body: unknown): void;
   /**
    * Registers a route that stays in flight until the returned function is
    * called — which is how a test gets to look at the screen during the wait.
    */
   hold(path: string): (body: unknown) => void;
+  /** Answers `/api<path>` with an error status and `{ error }`, as the server's refusals do. */
+  refuse(path: string, status: number, error: string): void;
   /** Every URL asked for, in order. */
   readonly asked: string[];
   restore(): void;
 }
 
+interface Reply {
+  status: number;
+  body: unknown;
+}
+
+const ok = (body: unknown): Reply => ({ status: 200, body });
+
 export function fakeServer(): FakeServer {
   const asked: string[] = [];
-  const answers = new Map<string, () => Promise<unknown>>();
+  const answers = new Map<string, () => Promise<Reply>>();
   const realFetch = globalThis.fetch;
 
   // The store loads the spaces and the lists together, so every test that
   // answers one would otherwise have to answer the other to get past "offline".
   // An account with no spaces is the uninteresting default; a test that cares
   // registers its own.
-  answers.set('/api/spaces', () => Promise.resolve([]));
+  answers.set('/api/spaces', () => Promise.resolve(ok([])));
 
   globalThis.fetch = ((input: RequestInfo | URL) => {
     const url = String(input);
@@ -108,9 +117,9 @@ export function fakeServer(): FakeServer {
     if (!answer) return Promise.reject(new TypeError('Failed to fetch'));
 
     return answer().then(
-      (body) =>
+      ({ status, body }) =>
         new Response(JSON.stringify(body), {
-          status: 200,
+          status,
           headers: { 'Content-Type': 'application/json' },
         }),
     );
@@ -119,15 +128,18 @@ export function fakeServer(): FakeServer {
   return {
     asked,
     answer(path, body) {
-      answers.set(`/api${path}`, () => Promise.resolve(body));
+      answers.set(`/api${path}`, () => Promise.resolve(ok(body)));
     },
     hold(path) {
       let release!: (body: unknown) => void;
       const inFlight = new Promise<unknown>((resolve) => {
         release = resolve;
       });
-      answers.set(`/api${path}`, () => inFlight);
+      answers.set(`/api${path}`, () => inFlight.then(ok));
       return release;
+    },
+    refuse(path, status, error) {
+      answers.set(`/api${path}`, () => Promise.resolve({ status, body: { error } }));
     },
     restore() {
       globalThis.fetch = realFetch;
