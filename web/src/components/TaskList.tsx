@@ -243,12 +243,13 @@ export function TaskList({ tasks, meId, timezone, onToggle, onEdit, onMove }: Ta
 
   /* ── Wiring ────────────────────────────────────────────────────────────── */
 
-  /* The window listeners below are registered once per drag but must call the
+  /* The window listeners below are registered once per drag, and the long
+     press timer fires 400ms after the render that set it; both must call the
      current render's closures, or a move commits against the list as it was
      when the finger landed. */
-  const live = useRef({ follow, drop, cancel, autoScroll });
+  const live = useRef({ pickUp, follow, drop, cancel, autoScroll });
   useEffect(() => {
-    live.current = { follow, drop, cancel, autoScroll };
+    live.current = { pickUp, follow, drop, cancel, autoScroll };
   });
 
   const activePointer = lift?.pointerId ?? null;
@@ -320,7 +321,7 @@ export function TaskList({ tasks, meId, timezone, onToggle, onEdit, onMove }: Ta
       y: clientY,
       timer: window.setTimeout(() => {
         pending.current = null;
-        pickUp(task.id, pointerId, clientY);
+        live.current.pickUp(task.id, pointerId, clientY);
       }, LONG_PRESS_MS),
     };
   };
@@ -339,6 +340,12 @@ export function TaskList({ tasks, meId, timezone, onToggle, onEdit, onMove }: Ta
 
   const onHandleKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, task: Task): void => {
     if (!canReorder) return;
+    // A held Enter auto-repeats, and every repeat would toggle the lift. A held
+    // arrow is different: walking the row down the list is what it is for.
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      return;
+    }
     const active = session.current;
     const lifting = active?.taskId === task.id && active.pointerId === null;
 

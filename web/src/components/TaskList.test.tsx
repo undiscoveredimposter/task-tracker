@@ -126,6 +126,49 @@ describe('a finger on the handle', () => {
     expect(lifted(grip())).toBe(false);
   });
 
+  it('lifts the row from where it is now, when the list changed under the finger', () => {
+    // The 400ms wait is long enough for a refetch or somebody else's move to
+    // land. A pickup working from the list as it was at pointerdown measures
+    // the wrong row and reports a slot in a list that no longer exists.
+    vi.useFakeTimers();
+    const props = {
+      meId: 'me',
+      timezone: 'Europe/London',
+      onToggle: () => undefined,
+      onMove: vi.fn(),
+    };
+    const { rerender } = render(<TaskList tasks={TASKS} {...props} />);
+    const plants = screen.getByRole('button', { name: /^Reorder Water the plants/ });
+
+    fireEvent.pointerDown(plants, finger(300));
+    rerender(<TaskList tasks={[TASKS[2]!, TASKS[0]!, TASKS[1]!]} {...props} />);
+    act(() => vi.advanceTimersByTime(400));
+
+    expect(announced()).toContain('Water the plants lifted, 1 of 3');
+    expect(lifted(screen.getByRole('button', { name: /^Reorder Water the plants/ }))).toBe(true);
+  });
+
+  it('lifts nothing when the row it was waiting on has been deleted', () => {
+    vi.useFakeTimers();
+    const props = {
+      meId: 'me',
+      timezone: 'Europe/London',
+      onToggle: () => undefined,
+      onMove: vi.fn(),
+    };
+    const { rerender } = render(<TaskList tasks={TASKS} {...props} />);
+
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: /^Reorder Water the plants/ }),
+      finger(300),
+    );
+    rerender(<TaskList tasks={[TASKS[0]!, TASKS[1]!]} {...props} />);
+    act(() => vi.advanceTimersByTime(400));
+
+    expect(announced()).toBe('');
+    expect(handles().some(lifted)).toBe(false);
+  });
+
   it('never takes scrolling away from the handle in the first place', () => {
     // `touch-action: none` is the usual way this gets built, and it is why so
     // many lists cannot be scrolled anywhere near their handles.
@@ -173,6 +216,26 @@ describe('the keyboard alternative', () => {
     fireEvent.keyDown(grip(), { key: 'Enter' });
     expect(onMove).toHaveBeenCalledWith('t1', 1);
     expect(announced()).toBe('Feed the cat dropped, 2 of 3.');
+  });
+
+  it('does not flicker between lifted and dropped while Enter is held down', () => {
+    // A held key auto-repeats; each repeat would otherwise toggle the lift.
+    const onMove = mount();
+    fireEvent.keyDown(grip(), { key: 'Enter' });
+    fireEvent.keyDown(grip(), { key: 'Enter', repeat: true });
+
+    expect(lifted(grip())).toBe(true);
+    expect(announced()).toContain('Feed the cat lifted, 1 of 3');
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it('still walks the row along while an arrow key is held down', () => {
+    mount();
+    fireEvent.keyDown(grip(), { key: 'Enter' });
+    fireEvent.keyDown(grip(), { key: 'ArrowDown' });
+    fireEvent.keyDown(grip(), { key: 'ArrowDown', repeat: true });
+
+    expect(announced()).toBe('Feed the cat, 3 of 3');
   });
 
   it('goes to the far end of the list in one press', () => {

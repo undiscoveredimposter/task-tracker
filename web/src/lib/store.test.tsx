@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ListDetail, ListSummary, Me } from '@tally/shared';
+import type { ListDetail, ListSummary, Me, Task } from '@tally/shared';
 import { fakeServer, settle, signIn, signOut, type FakeServer } from '../test/harness';
 import { DataProvider, useData } from './store';
 
@@ -197,5 +197,127 @@ describe('DataProvider on sign-out', () => {
     expect(storedCache()).toBeNull();
     await settle();
     expect(storedCache()).toBeNull();
+  });
+});
+
+/* ---------- moving a task ---------- */
+
+function task(id: string, position: number): Task {
+  return { id, listId: 'home', title: id, notes: null, position, completion: null };
+}
+
+function detail(tasks: Task[]): ListDetail {
+  return { ...list('home', 'Home'), taskCount: tasks.length, tasks, members: [] };
+}
+
+const morning = () => detail([task('cat', 1), task('plants', 2), task('bins', 3)]);
+
+/** Exposes the store itself, so a test can call `moveTask` the way a drop does. */
+let store: ReturnType<typeof useData>;
+
+function MoveProbe() {
+  store = useData();
+  const tasks = store.getList('home')?.tasks ?? [];
+  return (
+    <div>
+      <p data-testid="order">{tasks.map((item) => item.title).join(',')}</p>
+      <p data-testid="error">{store.error ?? ''}</p>
+      <p data-testid="pending">{store.pending}</p>
+    </div>
+  );
+}
+
+const order = () => screen.getByTestId('order').textContent;
+const shownError = () => screen.getByTestId('error').textContent;
+
+/** Signed in, with the morning list loaded the way opening it would. */
+async function mountWithList() {
+  server.answer('/lists', [list('home', 'Home')]);
+  server.answer('/lists/home', morning());
+  signIn(ALEX_UID, alex);
+  render(
+    <DataProvider>
+      <MoveProbe />
+    </DataProvider>,
+  );
+  await act(async () => {
+    await store.loadList('home');
+  });
+  expect(order()).toBe('cat,plants,bins');
+}
+
+const move = (taskId: string, toIndex: number) =>
+  act(() => store.moveTask('home', taskId, toIndex));
+
+const STALE = 'Someone else changed the order — this is the list as it is now';
+
+describe('DataProvider moving a task', () => {
+  it('applies the list the server sends back wholesale, not just the local order', async () => {
+    await mountWithList();
+    // The server's answer differs from anything this device could have worked
+    // out for itself — renumbered, and with a task someone else added — so
+    // only a store that takes it as given ends up showing it.
+    const respond = server.hold('/tasks/bins/move');
+    move('bins', 0);
+    expect(order()).toBe('bins,cat,plants');
+
+    respond(detail([task('bins', 1000), task('cat', 2000), task('plants', 3000), task('post', 4000)]));
+
+    await waitFor(() => expect(order()).toBe('bins,cat,plants,post'));
+    expect(store.getList('home')?.tasks.map((item) => item.position)).toEqual([1000, 2000, 3000, 4000]);
+  });
+
+  it('puts the order back on a refusal, fetches the real one, and keeps saying why', async () => {
+    await mountWithList();
+    // The shipped route answers a stale view with 400; 409 is covered below.
+    server.refuse('/tasks/cat/move', 400, 'anchors_not_adjacent');
+    const refetched = server.hold('/lists/home');
+
+    move('cat', 2);
+
+    // Restored before the refetch lands: what was on screen was a fiction.
+    await waitFor(() => expect(order()).toBe('cat,plants,bins'));
+    expect(server.asked.filter((url) => url === '/api/lists/home')).toHaveLength(2);
+
+    // The real order is somebody else's — and a successful load clears the
+    // error line, so the message must be set after it rather than before.
+    refetched(detail([task('plants', 1), task('cat', 2), task('bins', 3)]));
+    await waitFor(() => expect(order()).toBe('plants,cat,bins'));
+    await settle();
+    expect(shownError()).toBe(STALE);
+  });
+
+  it('reads a 409 the same way', async () => {
+    await mountWithList();
+    server.refuse('/tasks/cat/move', 409, 'stale_order');
+
+    move('cat', 2);
+
+    await waitFor(() => expect(shownError()).toBe(STALE));
+    expect(order()).toBe('cat,plants,bins');
+  });
+
+  it('shows the server’s own words when the move is forbidden', async () => {
+    // A role change mid-session: the server's explanation is the useful one.
+    await mountWithList();
+    server.refuse('/tasks/cat/move', 403, 'Viewers can’t reorder this list');
+
+    move('cat', 2);
+
+    await waitFor(() => expect(shownError()).toBe('Viewers can’t reorder this list'));
+    expect(order()).toBe('cat,plants,bins');
+  });
+
+  it('puts the order back when offline and queues nothing to replay later', async () => {
+    // No route registered for the move: the request never leaves the device.
+    await mountWithList();
+
+    move('cat', 2);
+    expect(order()).toBe('plants,bins,cat');
+
+    await waitFor(() => expect(order()).toBe('cat,plants,bins'));
+    expect(shownError()).toBe('Could not move that — you appear to be offline');
+    expect(screen.getByTestId('pending').textContent).toBe('0');
+    expect(window.localStorage.getItem('tally.outbox') ?? '[]').not.toContain('cat');
   });
 });
