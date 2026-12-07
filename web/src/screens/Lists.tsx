@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import type { ListSummary } from '@tally/shared';
 import { useAuth } from '../lib/auth';
 import { useData } from '../lib/store';
-import { cadenceLabel, resetsInLabel } from '../lib/format';
+import { readCollapsed, storeCollapsed, toggleCollapsed } from '../lib/collapsed';
+import { cadenceLabel, listCountLabel, resetsInLabel } from '../lib/format';
 import { groupBySpace } from '../lib/grouping';
 import { FeedbackButton } from '../components/Feedback';
 import { NewListSheet } from '../components/NewListSheet';
@@ -14,6 +15,7 @@ import {
   BottomBar,
   ChevronIcon,
   EmptyState,
+  FoldIcon,
   OfflineBanner,
   PlusIcon,
   ProgressBar,
@@ -58,7 +60,14 @@ export function Lists() {
   const { spaces, lists, listsLoading, online, pending, savedAt } = useData();
   const [creating, setCreating] = useState(false);
   const [creatingSpace, setCreatingSpace] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => readCollapsed(window.localStorage));
   const groups = groupBySpace(spaces, lists);
+
+  const toggleSpace = (spaceId: string) => {
+    const next = toggleCollapsed(collapsed, spaceId);
+    setCollapsed(next);
+    storeCollapsed(window.localStorage, next);
+  };
 
   return (
     <div className="relative flex h-full flex-col">
@@ -118,35 +127,59 @@ export function Lists() {
           </EmptyState>
         ) : (
           <div className="flex flex-col gap-6 px-4">
-            {groups.map((group) => (
-              <section key={group.space?.id ?? 'unsorted'} className="flex flex-col gap-3">
-                {group.space && (
-                  // The header is the way into the space: renaming it, seeing
-                  // who is in it, and the invite link all live one tap away.
-                  <Link
-                    to={`/s/${group.space.id}`}
-                    className="tap -mx-1 flex items-center gap-2 rounded-xl px-1 py-1"
-                  >
-                    <span className="text-base leading-none">{group.space.emoji}</span>
-                    <span className="truncate text-[13px] font-semibold tracking-wide text-muted uppercase">
-                      {group.space.name}
-                    </span>
-                    <span className="ml-auto flex items-center gap-1.5 text-muted">
-                      <AvatarStack users={group.space.members} size={22} />
-                      <ChevronIcon size={14} />
-                    </span>
-                  </Link>
-                )}
+            {groups.map(({ space, lists: inSpace }) => {
+              // The trailing no-space section has no header to fold it from.
+              const folded = space !== null && collapsed.has(space.id);
+              return (
+                <section key={space?.id ?? 'unsorted'} className="flex flex-col gap-3">
+                  {space && (
+                    <div className="flex items-center gap-1">
+                      {/* The header is the way into the space: renaming it, seeing
+                          who is in it, and the invite link all live one tap away. */}
+                      <Link
+                        to={`/s/${space.id}`}
+                        className="tap -ml-1 flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1 py-1"
+                      >
+                        <span className="text-base leading-none">{space.emoji}</span>
+                        <span className="truncate text-[13px] font-semibold tracking-wide text-muted uppercase">
+                          {space.name}
+                        </span>
+                        <span className="ml-auto flex items-center gap-1.5 text-muted">
+                          <AvatarStack users={space.members} size={22} />
+                          <ChevronIcon size={14} />
+                        </span>
+                      </Link>
+                      {/* The count stands in for the hidden cards, so a space
+                          folded away never reads as an empty one. */}
+                      {folded && (
+                        <span className="shrink-0 pl-1 text-[13px] whitespace-nowrap text-muted">
+                          {listCountLabel(inSpace.length)}
+                        </span>
+                      )}
+                      {/* Beside the link, never inside it: folding a space must
+                          not also open it. */}
+                      <button
+                        type="button"
+                        onClick={() => toggleSpace(space.id)}
+                        aria-expanded={!folded}
+                        aria-label={`${folded ? 'Expand' : 'Collapse'} ${space.name}`}
+                        className="tap -mr-2 flex size-11 shrink-0 items-center justify-center rounded-xl text-muted"
+                      >
+                        <FoldIcon folded={folded} />
+                      </button>
+                    </div>
+                  )}
 
-                {group.lists.length === 0 ? (
-                  <p className="rounded-2xl border border-dashed border-control px-4 py-5 text-center text-[13px] text-muted">
-                    Nothing here yet. A list you make in this space is shared with everyone in it.
-                  </p>
-                ) : (
-                  group.lists.map((list) => <ListCard key={list.id} list={list} />)
-                )}
-              </section>
-            ))}
+                  {folded ? null : inSpace.length === 0 ? (
+                    <p className="rounded-2xl border border-dashed border-control px-4 py-5 text-center text-[13px] text-muted">
+                      Nothing here yet. A list you make in this space is shared with everyone in it.
+                    </p>
+                  ) : (
+                    inSpace.map((list) => <ListCard key={list.id} list={list} />)
+                  )}
+                </section>
+              );
+            })}
 
             <button
               type="button"

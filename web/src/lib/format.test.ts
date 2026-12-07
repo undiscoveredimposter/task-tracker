@@ -4,6 +4,7 @@ import {
   cadenceLabel,
   cadenceShort,
   initialOf,
+  listCountLabel,
   listSummaryLine,
   offlineLabel,
   resetPreview,
@@ -228,5 +229,17 @@ describe('offlineLabel', () => {
   it('stops claiming to be offline once the queue is draining', () => {
     expect(offlineLabel({ online: true, pending: 2, savedAt }, now)).toBe('Syncing 2 ticks…');
     expect(offlineLabel({ online: true, pending: 1, savedAt }, now)).toBe('Syncing 1 tick…');
+  });
+});
+
+describe('listCountLabel', () => {
+  it('counts lists, singular and plural', () => {
+    expect(listCountLabel(1)).toBe('1 list');
+    expect(listCountLabel(3)).toBe('3 lists');
+  });
+
+  it('says plainly when there are none', () => {
+    // A folded-away empty space should read as empty, not as "0 lists" hidden.
+    expect(listCountLabel(0)).toBe('No lists');
   });
 });
