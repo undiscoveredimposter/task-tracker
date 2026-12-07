@@ -93,8 +93,13 @@ async function geometry(classes: string[]): Promise<Map<string, number>> {
 
 /** The classes written on the element carrying this aria-label. */
 function classesFor(tsx: string, ariaLabel: string): string[] {
-  const at = tsx.indexOf(`aria-label="${ariaLabel}"`);
-  expect(at, `no element is labelled "${ariaLabel}"`).toBeGreaterThan(-1);
+  return classesAt(tsx, `aria-label="${ariaLabel}"`);
+}
+
+/** The classes written on the element whose tag contains this text. */
+function classesAt(tsx: string, marker: string): string[] {
+  const at = tsx.indexOf(marker);
+  expect(at, `no element carries ${marker}`).toBeGreaterThan(-1);
 
   const open = tsx.lastIndexOf('<', at);
   // Stop at the `>` that closes the tag, not at the one inside an `=>` arrow.
@@ -163,5 +168,22 @@ describe('the account link in the desktop top bar', () => {
 
   it('centres whatever avatar it draws', () => {
     expect(classes).toEqual(expect.arrayContaining(['flex', 'items-center', 'justify-center']));
+  });
+});
+
+describe('the fold toggle on a space header', () => {
+  // Its label is built from the space's name, so it is found by the one
+  // attribute only it carries on this screen.
+  const classes = classesAt(source('./Lists.tsx'), 'aria-expanded=');
+
+  it('is at least 44px on both axes', async () => {
+    const box = await geometry(classes);
+
+    expect(box.get('width')).toBeGreaterThanOrEqual(MIN_TAP_PX);
+    expect(box.get('height')).toBeGreaterThanOrEqual(MIN_TAP_PX);
+  });
+
+  it('cannot be squeezed below that by a long space name', () => {
+    expect(classes).toContain('shrink-0');
   });
 });

@@ -141,6 +141,12 @@ export function cadenceShort(schedule: Pick<ListSchedule, 'cadence' | 'cadenceIn
   }
 }
 
+/** How many lists a space holds, for its header when it is folded away. */
+export function listCountLabel(count: number): string {
+  if (count === 0) return 'No lists';
+  return `${count} list${count === 1 ? '' : 's'}`;
+}
+
 /** "3 of 5 · daily" — a whole list on one line, for the desktop sidebar. */
 export function listSummaryLine(
   list: Pick<ListSummary, 'doneCount' | 'taskCount' | 'cadence' | 'cadenceIntervalDays'>,

@@ -72,6 +72,16 @@ export const ChevronIcon = ({ size = 16 }: { size?: number }) => (
   </svg>
 );
 
+/* Folded and unfolded, rather than a chevron: the space header beside it
+   already ends in one, and two chevrons side by side would be the same mark
+   meaning two different things. The two states differ in shape — arrows in
+   against arrows out — so the state never rests on colour. */
+export const FoldIcon = ({ folded, size = 18 }: { folded: boolean; size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" {...stroke} strokeWidth={2.2} aria-hidden="true">
+    {folded ? <path d="M7 9l5-5 5 5M7 15l5 5 5-5" /> : <path d="M7 4l5 5 5-5M7 20l5-5 5 5" />}
+  </svg>
+);
+
 export const FeedbackIcon = ({ size = 22 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" {...stroke} strokeWidth={1.9} aria-hidden="true">
     <path d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.5v-3.5H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" />
